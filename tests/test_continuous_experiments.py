@@ -226,6 +226,68 @@ def test_continuous_worker_runs_cases_in_order_and_persists_outcomes(protocol_op
         assert manager.get_config()["experiment_id"] == base_config["experiment_id"]
 
 
+def test_continuous_worker_continues_after_a_failed_case():
+    with tempfile.TemporaryDirectory() as temporary_directory:
+        results_dir = Path(temporary_directory)
+        manager = ExperimentManager(ProcessManager(), results_dir, client_count=10)
+        manager.config.update(experiment_type="federated", num_rounds=1)
+        cases = manager._prepare_continuous_cases(
+            scenario_cases(), "batch-failure-test", manager.get_config()
+        )
+        manifest_path = (
+            results_dir
+            / "continuous_runs"
+            / "batch-failure-test"
+            / "manifest.json"
+        )
+        manifest_path.parent.mkdir(parents=True)
+        manifest = {
+            "batch_id": "batch-failure-test",
+            "status": "running",
+            "total_cases": len(cases),
+            "current_case": 0,
+            "cases": [
+                manager._continuous_case_manifest(index, config, "pending")
+                for index, config in enumerate(cases, start=1)
+            ],
+        }
+        manager._write_continuous_manifest(manifest_path, manifest)
+        manager.state["status"] = "running"
+        manager.state["continuous_experiment"] = {
+            "batch_id": "batch-failure-test",
+            "status": "running",
+            "current_case": 0,
+            "total_cases": len(cases),
+            "current_case_name": "",
+            "manifest_path": str(manifest_path),
+            "cases": manifest["cases"],
+        }
+        started = []
+
+        def finish_case(config, round_id):
+            started.append(config["experiment_id"])
+            manager.state.update(
+                status="failed" if len(started) == 1 else "completed",
+                current_round=round_id,
+                message="simulated case failure" if len(started) == 1 else "done",
+            )
+
+        with patch.object(manager, "_start_round", side_effect=finish_case):
+            manager._run_continuous_experiments(
+                cases, manifest, manifest_path, manager.get_config()
+            )
+
+        saved = json.loads(manifest_path.read_text(encoding="utf-8"))
+        assert started == [case["experiment_id"] for case in cases]
+        assert [case["status"] for case in saved["cases"]] == [
+            "failed",
+            *("completed" for _ in cases[1:]),
+        ]
+        assert saved["status"] == "failed"
+        assert manager.state["continuous_experiment"]["status"] == "failed"
+        assert "실패 1개" in manager.state["message"]
+
+
 @pytest.mark.parametrize(
     "endpoint, reason",
     [

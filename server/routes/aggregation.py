@@ -531,6 +531,7 @@ def receive_client_round_failure(round_id: int):
             **status.get(client_id, {}),
             "status": "excluded",
             "reason": reason,
+            "failure_code": str(payload.get("failure_code", "")),
             "error": str(payload.get("error", "")),
             "excluded_at": now,
         }
@@ -540,6 +541,7 @@ def receive_client_round_failure(round_id: int):
             "client_id": client_id,
             "status": "failed",
             "reason": reason,
+            "failure_code": str(payload.get("failure_code", "")),
             "error": str(payload.get("error", "")),
             "timestamp": now,
         })
@@ -1163,6 +1165,10 @@ def execute_result(round_id: int, payload: dict):
                 real_started_at=payload["real_started_at"],
             )
         if len(accepted_ids) < 3:
+            non_finite_failure = any(
+                attempt.get("failure_code") == "non_finite_loss"
+                for attempt in common_result["submission_attempts"]
+            )
             progress.update(phase="evaluating", message="채택 업데이트가 3개 미만이어서 모델을 갱신하지 않습니다.")
             evaluation_error = None
             try:
@@ -1214,7 +1220,15 @@ def execute_result(round_id: int, payload: dict):
                 "delayed_clients": payload.get("delay_clients", []),
                 "clip_norm": payload.get("clip_norm", 1.0),
                 "attack_scale": payload.get("attack_scale", -5.0),
-                "reason": "insufficient_accepted_updates",
+                "reason": (
+                    "non_finite_loss"
+                    if non_finite_failure
+                    else "insufficient_accepted_updates"
+                ),
+                "round_failed": non_finite_failure,
+                "failure_reason": (
+                    "non_finite_loss" if non_finite_failure else None
+                ),
             }
             if schedule is not None:
                 result.update(end_model_version=initial["model_version"], end_model_hash=common_result["start_model_hash"],

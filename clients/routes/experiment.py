@@ -13,6 +13,7 @@ from clients.services.dlg_data_loader import load_image, load_label
 from clients.services.collusion import collude_updates
 from common.model import MODEL_FORMAT, decode_wire_weights, encode_weights, encode_wire_weights, finite_number
 from common.runtime_log import runtime_logger
+from fedsec.training import NonFiniteLossError
 from fedsec.models.resnet18 import RESNET18_FORMAT
 
 
@@ -90,6 +91,11 @@ def _submit_round_update(
                     timeout=min(60.0, remaining),
                     compact=True,
                 )
+            if exchange.get("status") == "failed":
+                raise RuntimeError(
+                    f"Malicious peer {peer_id} failed training: "
+                    f"{exchange.get('error', 'training failed')}"
+                )
             if exchange.get("status") == "expired":
                 raise TimeoutError(
                     f"Malicious peer {peer_id} expired before sharing its update"
@@ -150,18 +156,33 @@ def _report_training_failure(app, payload: dict, client_id: int, error: Exceptio
     round_id = int(payload.get("round", 1))
     state = app.extensions["client_state"]
     status = "expired" if isinstance(error, TimeoutError) else "failed"
+    failure_code = (
+        "non_finite_loss"
+        if isinstance(error, NonFiniteLossError)
+        else "client_failure"
+    )
     runtime_logger.exception(
         "client training or submission failed experiment=%s round=%s client=%s status=%s",
         payload.get("experiment_id"), round_id, client_id, status,
     )
-    state.fail_training(round_id, str(error), status=status)
+    state.fail_training(
+        round_id,
+        str(error),
+        status=status,
+        failure_code=failure_code,
+    )
     try:
         post_json(
             f"{payload['server_url'].rstrip('/')}/api/rounds/{round_id}/failures",
             {
                 "round": round_id,
                 "client_id": client_id,
-                "reason": "training_timeout" if status == "expired" else "client_failure",
+                "reason": (
+                    "training_timeout"
+                    if status == "expired"
+                    else failure_code
+                ),
+                "failure_code": failure_code,
                 "error": str(error),
             },
             timeout=3.0,
@@ -680,14 +701,26 @@ def receive_shared_malicious_update():
         or update.get("round") != round_id
     ):
         return jsonify(error="Malicious peer update identity mismatch"), 400
+
+    failure = state.failed_training_rounds.get(round_id)
+    if failure is not None:
+        return jsonify(
+            status="failed",
+            client_id=current_app.config["CLIENT_ID"],
+            sender_id=sender_id,
+            round=round_id,
+            failure_code=failure["failure_code"],
+            error=failure["error"],
+        )
+    if round_id in state.expired_rounds:
+        return jsonify(status="expired", peer_update=None)
+
     if payload.get("poll") is not True:
         state.receive_malicious_update(
             round_id=round_id,
             sender_id=sender_id,
             update=update,
         )
-    if round_id in state.expired_rounds:
-        return jsonify(status="expired", peer_update=None)
     if state.latest_local_training.get("round") != round_id:
         return jsonify(
             status="pending",

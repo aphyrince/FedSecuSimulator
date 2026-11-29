@@ -615,12 +615,14 @@ function updateLinkedProgress(batch, experiment = null) {
   const completed = count('completed');
   const running = count('running');
   const failed = count('failed');
+  const skipped = count('skipped');
   const pending = cases.length ? count('pending') : total;
+  const terminal = completed + failed + skipped + count('stopped');
   const percent = batch.status === 'completed'
     ? 100
-    : Math.min(100, Math.round((completed / total) * 100));
+    : Math.min(100, Math.round((terminal / total) * 100));
   const progressText =
-    `완료 ${completed}/${total} · 진행 중 ${running} · 실패 ${failed} · 대기 ${pending}`;
+    `완료 ${completed}/${total} · 진행 중 ${running} · 실패 ${failed} · 건너뜀 ${skipped} · 대기 ${pending}`;
 
   progress.setAttribute('aria-valuenow', String(percent));
   progress.setAttribute('aria-valuetext', `${progressText} (${percent}%)`);
@@ -648,6 +650,7 @@ function renderLinkedCaseProgress(cases, batch, experiment, caseList) {
     running: '진행 중',
     completed: '완료',
     failed: '실패',
+    skipped: '선행 실험 실패로 건너뜀',
     stopped: '중단',
   };
   const currentCase = Number(batch.current_case) || 0;
@@ -679,10 +682,12 @@ function renderLinkedCaseProgress(cases, batch, experiment, caseList) {
 
     let value = 0;
     let valueText = statusLabels[item.status] || '대기';
-    if (item.status === 'completed' || item.status === 'failed') {
+    if (['completed', 'failed', 'skipped'].includes(item.status)) {
       value = 100;
       if (item.status === 'failed') {
         bar.classList.add('is-failed');
+      } else if (item.status === 'skipped') {
+        bar.classList.add('is-skipped');
       }
     } else if (item.status === 'running') {
       if (item.experiment_type === 'dlg') {
@@ -823,6 +828,7 @@ function renderContinuousResults(cases, contextLabel) {
     completed: ['완료', 'is-completed'],
     running: ['실행 중', 'is-running'],
     failed: ['실패', 'is-failed'],
+    skipped: ['건너뜀', 'is-skipped'],
     stopped: ['중단', 'is-stopped'],
     pending: ['대기', 'is-pending'],
   };

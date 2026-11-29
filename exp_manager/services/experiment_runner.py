@@ -1665,16 +1665,18 @@ class ExperimentManager:
             for index, config in enumerate(cases, start=1):
                 if self.stop_event.is_set():
                     break
-                if not self._run_continuous_case(
+                completed = self._run_continuous_case(
                     config, index, manifest, manifest_path
-                ):
-                    break
+                )
+                if not completed and not self.stop_event.is_set():
+                    runtime_logger.warning(
+                        "continuous case failed; continuing batch batch=%s case=%s experiment=%s",
+                        manifest.get("batch_id"),
+                        index,
+                        config["experiment_id"],
+                    )
 
-            if (
-                linked_dlg_options
-                and not self.stop_event.is_set()
-                and all(case["status"] == "completed" for case in manifest["cases"][:len(cases)])
-            ):
+            if linked_dlg_options and not self.stop_event.is_set():
                 normal_cases = [
                     config
                     for config in cases
@@ -1683,6 +1685,17 @@ class ExperimentManager:
                 for parent_index, parent in enumerate(normal_cases, start=1):
                     if self.stop_event.is_set():
                         break
+                    parent_case = manifest["cases"][
+                        parent["continuous_case_index"] - 1
+                    ]
+                    if parent_case["status"] != "completed":
+                        self._skip_linked_dlg_cases(
+                            parent,
+                            manifest,
+                            manifest_path,
+                            "선행 연합학습 케이스가 완료되지 않아 DLG를 건너뛰었습니다.",
+                        )
+                        continue
                     manifest["current_case"] = len(cases) + (
                         parent_index - 1
                     ) * 3 + 1
@@ -1710,15 +1723,9 @@ class ExperimentManager:
                         self._write_continuous_manifest(manifest_path, manifest)
                         if not self._run_continuous_case(
                             config, case_index, manifest, manifest_path
-                        ):
+                        ) and self.stop_event.is_set():
                             break
-                    if self.stop_event.is_set() or any(
-                        manifest["cases"][item["continuous_case_index"] - 1][
-                            "status"
-                        ]
-                        != "completed"
-                        for item in dlg_cases
-                    ):
+                    if self.stop_event.is_set():
                         break
 
             stopped = self.stop_event.is_set()
@@ -1726,6 +1733,9 @@ class ExperimentManager:
                 not stopped
                 and any(case["status"] != "completed" for case in manifest["cases"])
             )
+            failed_count = sum(case["status"] == "failed" for case in manifest["cases"])
+            skipped_count = sum(case["status"] == "skipped" for case in manifest["cases"])
+            pending_count = sum(case["status"] == "pending" for case in manifest["cases"])
             final_status = "stopped" if stopped else "failed" if failed else "completed"
             manifest["status"] = final_status
             manifest["completed_at"] = datetime.now(timezone.utc).isoformat()
@@ -1737,7 +1747,11 @@ class ExperimentManager:
                     message=(
                         "연속 실험이 중단되었습니다."
                         if stopped
-                        else "연속 실험이 실패했습니다."
+                        else (
+                            "연속 실험 실행을 마쳤습니다. "
+                            f"실패 {failed_count}개, 의존성 건너뜀 {skipped_count}개, "
+                            f"미실행 {pending_count}개입니다."
+                        )
                         if failed
                         else f"연속 실험 {manifest['total_cases']}개가 모두 완료되었습니다."
                     ),
@@ -1776,6 +1790,24 @@ class ExperimentManager:
                 self._write_continuous_manifest(manifest_path, manifest)
             except OSError:
                 runtime_logger.exception("manager could not persist failed batch manifest path=%s", manifest_path)
+
+    def _skip_linked_dlg_cases(
+        self,
+        parent: dict,
+        manifest: dict,
+        manifest_path: Path,
+        reason: str,
+    ) -> None:
+        for case in manifest["cases"]:
+            if case.get("parent_experiment_id") != parent["experiment_id"]:
+                continue
+            case["status"] = "skipped"
+            case["message"] = reason
+            with self.lock:
+                batch = self.state.get("continuous_experiment")
+                if batch and case["case_index"] <= len(batch["cases"]):
+                    batch["cases"][case["case_index"] - 1] = deepcopy(case)
+        self._write_continuous_manifest(manifest_path, manifest)
 
     def _run_continuous_case(
         self, config: dict, index: int, manifest: dict, manifest_path: Path
@@ -2380,7 +2412,12 @@ class ExperimentManager:
         )
 
         with self.lock:
-            should_advance = advance and round_id not in self.advanced_rounds
+            round_failed = bool(result.get("round_failed"))
+            should_advance = (
+                advance
+                and round_id not in self.advanced_rounds
+                and not round_failed
+            )
             if should_advance:
                 self.advanced_rounds.add(round_id)
             self.processed_rounds.add(round_id)
@@ -2393,7 +2430,16 @@ class ExperimentManager:
             results.sort(key=lambda item: item["round"])
             self.state["round_results"] = results
             self.state["current_round"] = round_id
-            if self.single_round_active and not advance:
+            if round_failed:
+                self.single_round_active = False
+                self.state.update(
+                    status="failed",
+                    message=(
+                        f"{round_id}번 라운드에서 클라이언트 학습 손실이 "
+                        "NaN/Inf로 발산했고 유효 업데이트가 부족해 실험을 중단했습니다."
+                    ),
+                )
+            elif self.single_round_active and not advance:
                 self.single_round_active = False
                 self.state.update(
                     status="completed",

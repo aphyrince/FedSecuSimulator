@@ -287,6 +287,72 @@ def test_linked_runner_runs_dlg_triplets_only_for_normal_fl_cases():
             ) == 1
 
 
+def test_linked_runner_continues_after_failure_and_skips_only_dependent_dlg(tmp_path):
+    manager = ExperimentManager(LinkedProcessManager(), tmp_path, client_count=10)
+    with patch("exp_manager.services.experiment_runner.threading.Thread") as thread:
+        manager.start_continuous_linked_experiments(all_cases(), linked_payload())
+    cases, manifest, manifest_path, base_config, dlg_options = (
+        thread.call_args.kwargs["args"]
+    )
+    failed_parent_id = next(
+        config["experiment_id"]
+        for config in cases
+        if config["continuous_scenario"]["security_scenario"] == "normal"
+    )
+    started = []
+
+    def finish_case(config, index, active_manifest, _manifest_path):
+        started.append(config["experiment_id"])
+        failed = config["experiment_id"] == failed_parent_id
+        status = "failed" if failed else "completed"
+        active_manifest["cases"][index - 1]["status"] = status
+        manager.state["continuous_experiment"]["cases"][index - 1][
+            "status"
+        ] = status
+        manager.state.update(
+            status=status,
+            message="simulated failure" if failed else "done",
+        )
+        if config["experiment_type"] == "federated" and not failed:
+            model = create_model(seed=index, config={"channels": [1, 1], "hidden_size": 2})
+            model["experiment_id"] = config["experiment_id"]
+            output = (
+                tmp_path
+                / config["integrated_experiment_id"]
+                / "cases"
+                / config["experiment_id"]
+                / "global_model_for_dlg.json"
+            )
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(json.dumps(model))
+        return not failed
+
+    with patch.object(manager, "_run_continuous_case", side_effect=finish_case):
+        manager._run_continuous_experiments(
+            cases, manifest, manifest_path, base_config, dlg_options
+        )
+
+    saved = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert len(started) == 33
+    assert started[:24] == [config["experiment_id"] for config in cases]
+    assert failed_parent_id not in started[24:]
+    failed_children = [
+        case
+        for case in saved["cases"][24:]
+        if case["parent_experiment_id"] == failed_parent_id
+    ]
+    assert len(failed_children) == 3
+    assert all(case["status"] == "skipped" for case in failed_children)
+    assert all(case["message"] for case in failed_children)
+    assert all(
+        case["status"] == "completed"
+        for case in saved["cases"][24:]
+        if case["parent_experiment_id"] != failed_parent_id
+    )
+    assert saved["status"] == "failed"
+    assert manager.state["continuous_experiment"]["status"] == "failed"
+
+
 def test_linked_api_and_results_summary_expose_a_single_dashboard():
     with tempfile.TemporaryDirectory() as temporary:
         manager = ExperimentManager(

@@ -12,6 +12,16 @@
         );
       }
 
+      function syncRoundToggle(selector, enabled) {
+        document.querySelectorAll('#round-configs tr').forEach((row) => {
+          const toggle = row.querySelector(selector);
+          if (toggle) {
+            toggle.checked = enabled;
+            updateRoundVisibility(row);
+          }
+        });
+      }
+
       function updateRoundExecutionButtons(roundResults = []) {
         const executedRounds = new Set(
           roundResults.map((result) => Number(result.round)).filter(Number.isInteger),

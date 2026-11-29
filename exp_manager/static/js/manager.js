@@ -152,6 +152,14 @@ const roundConfigsByExperimentType = {
   dlg: [],
 };
 
+function syncFederatedRoundToggle(selector, enabled) {
+  if (document.getElementById('experiment-type').value !== 'federated') {
+    return;
+  }
+  syncRoundToggle(selector, enabled);
+  roundConfigsByExperimentType.federated = readRoundConfigs();
+}
+
 function applyExperimentTemplate(templateName) {
   const templates = {
     baseline: { participation: 1, delayClients: [], distribution: 'iid' },
@@ -702,8 +710,14 @@ function applyExperimentTemplate(templateName) {
         updateConditionalSettings();
         buildRoundEditor(roundConfigsByExperimentType.dlg);
       });
-      document.getElementById('attack').addEventListener('change', updateConditionalSettings);
-      document.getElementById('defense-enabled').addEventListener('change', updateConditionalSettings);
+      document.getElementById('attack').addEventListener('change', (event) => {
+        syncFederatedRoundToggle('.round-attack', event.target.checked);
+        updateConditionalSettings();
+      });
+      document.getElementById('defense-enabled').addEventListener('change', (event) => {
+        syncFederatedRoundToggle('.round-defense-enabled', event.target.checked);
+        updateConditionalSettings();
+      });
       document.getElementById('pretrained-model-format').addEventListener(
         'change',
         updatePretrainedModelInput,

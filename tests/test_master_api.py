@@ -74,6 +74,32 @@ class ApiTests(unittest.TestCase):
             state.received_malicious_updates[1][0], incoming_update
         )
 
+    def test_malicious_peer_failure_is_returned_immediately(self):
+        app = create_client_app(1, 5102)
+        state = app.extensions["client_state"]
+        state.set_malicious_peers(
+            1, [{"client_id": 0, "url": "http://client0"}]
+        )
+        state.fail_training(
+            1,
+            "Training loss is NaN/Infinity",
+            failure_code="non_finite_loss",
+        )
+
+        response = app.test_client().post(
+            "/api/round/update-share",
+            json={
+                "round": 1,
+                "sender_id": 0,
+                "poll": True,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["status"], "failed")
+        self.assertEqual(response.json["failure_code"], "non_finite_loss")
+        self.assertEqual(response.json["error"], "Training loss is NaN/Infinity")
+
     def test_malicious_submission_polls_until_peer_update_is_ready(self):
         own_update = {"round": 1, "client_id": 0, "update": {}}
         peer_update = {"round": 1, "client_id": 1, "update": {}}
@@ -631,6 +657,52 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(empty_response.status_code, 200)
         self.assertEqual(empty_response.get_json()["accepted_malicious_ratio"], "N/A")
 
+    def test_non_finite_client_failures_abort_a_round_without_enough_updates(self):
+        app = create_server_app("127.0.0.1", 5000)
+        app.config["RESULTS_DIR"] = str(self.root)
+        model = vector_model()
+        model["experiment_id"] = "diverged-round"
+        app.extensions["global_model"] = model
+        app.extensions["update_submission_attempts"][1] = [
+            {
+                "client_id": client_id,
+                "status": "failed",
+                "reason": "non_finite_loss",
+                "failure_code": "non_finite_loss",
+                "error": "Training loss is NaN/Infinity",
+            }
+            for client_id in range(7)
+        ]
+        evaluation = {
+            "accuracy": 0.1,
+            "loss": 1000.0,
+            "num_test_samples": 10,
+            "dataset_fingerprint": "test",
+        }
+
+        with patch("server.routes.aggregation.evaluate_global_model", return_value=evaluation):
+            response = app.test_client().post(
+                "/api/rounds/1/execute",
+                json={
+                    "experiment_id": "diverged-round",
+                    "selected_clients": list(range(10)),
+                    "updates": [
+                        make_update(model, client_id, {"w": [1.0, 2.0]})
+                        for client_id in (8, 9)
+                    ],
+                    "attack_enabled": True,
+                    "attack_scale": -2.0,
+                },
+            )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        result = response.get_json()
+        self.assertFalse(result["model_updated"])
+        self.assertTrue(result["round_failed"])
+        self.assertEqual(result["failure_reason"], "non_finite_loss")
+        self.assertEqual(result["reason"], "non_finite_loss")
+        self.assertEqual(app.extensions["global_model"], model)
+
     def test_update_endpoint_rejects_duplicate_late_and_invalid_updates(self):
         app = create_server_app("127.0.0.1", 5000)
         model = vector_model()
@@ -918,8 +990,26 @@ class ApiTests(unittest.TestCase):
             thread.assert_not_called()
             manager.record_round_result(result, advance=True)
             self.assertEqual(thread.call_count, 1)
+
+    def test_round_with_non_finite_failures_does_not_advance_continuous_case(self):
+        manager = ExperimentManager(object(), self.root, 10)
+        manager.config.update(experiment_id="diverged-round", num_rounds=2)
+        manager.state["status"] = "running"
+        result = {
+            "experiment_id": "diverged-round",
+            "round": 1,
+            "accuracy": 0.1,
+            "loss": 1000.0,
+            "round_failed": True,
+            "failure_reason": "non_finite_loss",
+        }
+
+        with patch("exp_manager.services.experiment_runner.threading.Thread") as thread:
             manager.record_round_result(result, advance=True)
-            self.assertEqual(thread.call_count, 1)
+
+        thread.assert_not_called()
+        self.assertEqual(manager.state["status"], "failed")
+        self.assertIn("NaN/Inf", manager.state["message"])
 
     def test_stopping_experiment_cannot_reset_or_change_configuration(self):
         manager = ExperimentManager(object(), self.root, 10)

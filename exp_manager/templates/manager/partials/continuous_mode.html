@@ -1,0 +1,51 @@
+        <section
+          id="continuous-mode-panel"
+          class="continuous-panel"
+          role="tabpanel"
+          aria-labelledby="continuous-mode-tab"
+          hidden
+        >
+          <div class="continuous-heading">
+            <div>
+              <h3>내부자 협력공격 연속 실험 설정</h3>
+              <p>
+                아래 24개 행마다 연합학습 설정을 개별 지정할 수 있습니다. 추가 설정에서 시드, 학습
+                조건, 시간 제한, 표본 제한, 악성 후보와 라운드별 설정을 편집하세요. DLG 전용 설정은
+                연속 실험에 적용되지 않습니다.
+              </p>
+            </div>
+            <button
+              id="reset-continuous-button"
+              type="button"
+              class="secondary"
+              onclick="resetContinuousCases()"
+            >
+              기본 24개 조합으로 복원
+            </button>
+          </div>
+          <div id="continuous-experiments" class="continuous-case-grid"></div>
+          <div class="continuous-actions">
+            <p id="continuous-experiment-status">연속 실험 24개가 준비되었습니다.</p>
+            <div class="continuous-action-buttons">
+              <button
+                id="start-continuous-button"
+                type="button"
+                class="start"
+                onclick="startContinuousExperiments()"
+              >
+                연속 실험 시작 (24개)
+              </button>
+              <button
+                id="stop-continuous-button"
+                type="button"
+                class="stop"
+                onclick="control('/api/experiment/stop')"
+                disabled
+              >
+                연속 실험 중단
+              </button>
+            </div>
+          </div>
+          <pre id="continuous-experiment-log" class="continuous-log"></pre>
+        </section>
+

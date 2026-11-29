@@ -255,6 +255,27 @@ function resetContinuousCases(
           </select>
           </label>
         </div>
+        ${
+            linked && security.id === 'normal'
+                ? `
+        <div class="continuous-dlg-selection">
+          <strong>연결 DLG 실험</strong>
+          <label class="continuous-toggle">
+            <input class="continuous-dlg-scenario" type="checkbox" value="attack" checked>
+            공격
+          </label>
+          <label class="continuous-toggle">
+            <input class="continuous-dlg-scenario" type="checkbox" value="attack_defense_noise_small" checked>
+            방어 · 노이즈 작음
+          </label>
+          <label class="continuous-toggle">
+            <input class="continuous-dlg-scenario" type="checkbox" value="attack_defense_noise_large" checked>
+            방어 · 노이즈 큼
+          </label>
+        </div>
+        `
+                : ''
+        }
         <div class="continuous-security-settings">
           <label class="continuous-toggle">
             <input class="continuous-attack" type="checkbox" ${security.attack ? 'checked' : ''}>
@@ -272,6 +293,16 @@ function resetContinuousCases(
           </select>
           </label>
         </div>
+        ${
+            linked
+                ? `
+        <label class="continuous-toggle continuous-case-enable">
+          <input class="continuous-case-enabled" type="checkbox" checked>
+          연합학습 실행
+        </label>
+        `
+                : ''
+        }
       </article>
     `,
         ),
@@ -284,6 +315,9 @@ function resetContinuousCases(
             '0',
         );
         updateContinuousDefenseVisibility(card);
+        if (linked) {
+            updateContinuousDlgVisibility(card);
+        }
     });
     document.getElementById(statusId).textContent =
         `연속 실험 ${continuousCaseCount}개가 준비되었습니다.`;
@@ -294,12 +328,22 @@ function updateContinuousDefenseVisibility(row) {
     row.querySelector('.continuous-defense').disabled = !enabled;
 }
 
+function updateContinuousDlgVisibility(row) {
+    const enabled = row.querySelector('.continuous-case-enabled').checked;
+    row.querySelectorAll('.continuous-dlg-scenario').forEach((input) => {
+        input.disabled = !enabled;
+    });
+}
+
 function readContinuousCases(containerId = 'continuous-experiments') {
     const linked = containerId === 'continuous-linked-experiments';
     const shared = linked ? readLinkedSharedSettings() : readContinuousSharedSettings();
     return Array.from(
         document.getElementById(containerId).querySelectorAll(':scope > .continuous-case-card'),
     ).map((row) => {
+        const enabled = linked
+            ? row.querySelector('.continuous-case-enabled').checked
+            : true;
         const defaultParticipation = continuousEnvironments.find(
             (environment) => environment.id === row.dataset.environment,
         ).participation;
@@ -324,6 +368,16 @@ function readContinuousCases(containerId = 'continuous-experiments') {
             attack_scale: Number(row.querySelector('.continuous-attack-scale').value),
             defense_enabled: row.querySelector('.continuous-defense-enabled').checked,
             defense: row.querySelector('.continuous-defense').value,
+            ...(linked
+                ? {
+                      enabled,
+                      dlg_scenarios: enabled
+                          ? Array.from(
+                                row.querySelectorAll('.continuous-dlg-scenario:checked'),
+                            ).map((input) => input.value)
+                          : [],
+                  }
+                : {}),
             seed: shared.seed,
             local_epochs: shared.local_epochs,
             batch_size: shared.batch_size,
@@ -456,7 +510,10 @@ function renderContinuousExperimentStatus(batch, experiment = null) {
         if (!active) {
             document
                 .querySelectorAll('#continuous-linked-experiments > .continuous-case-card')
-                .forEach(updateContinuousDefenseVisibility);
+                .forEach((row) => {
+                    updateContinuousDefenseVisibility(row);
+                    updateContinuousDlgVisibility(row);
+                });
         }
         document.getElementById('continuous-linked-status').textContent =
             `${batch.status} · ${current}/${batch.total_cases}${name} · 배치 ${batch.batch_id}`;
@@ -557,7 +614,7 @@ function renderLinkedCaseProgress(cases, batch, experiment, caseList) {
         running: '진행 중',
         completed: '완료',
         failed: '실패',
-        skipped: '선행 실험 실패로 건너뜀',
+        skipped: '건너뜀',
         stopped: '중단',
     };
     const currentCase = Number(batch.current_case) || 0;
@@ -576,6 +633,9 @@ function renderLinkedCaseProgress(cases, batch, experiment, caseList) {
         const detail = document.createElement('span');
         const caseType = item.experiment_type === 'dlg' ? 'DLG' : '연합학습';
         detail.textContent = `${caseType} · ${statusLabels[item.status] || item.status || '상태 없음'}`;
+        if (item.message) {
+            detail.title = item.message;
+        }
         heading.append(title, detail);
 
         const track = document.createElement('div');
@@ -640,12 +700,22 @@ async function startContinuousLinkedExperiments() {
         alert('통합 실험을 시작하기 전에 훈련/테스트 데이터 범위 분배를 실행하세요.');
         return;
     }
-    if (!continuousLinkedImagePixels) {
+    const cases = readContinuousCases('continuous-linked-experiments');
+    const enabledCases = cases.filter((item) => item.enabled);
+    if (!enabledCases.length) {
+        alert('통합 실험에서 하나 이상의 연합학습 실험을 활성화하세요.');
+        return;
+    }
+    const enabledDlgCount = enabledCases.reduce(
+        (total, item) => total + item.dlg_scenarios.length,
+        0,
+    );
+    if (enabledDlgCount && !continuousLinkedImagePixels) {
         alert('통합 실험의 공통 DLG 원본 이미지를 업로드하세요.');
         return;
     }
     const labelValue = document.getElementById('continuous-linked-label').value;
-    if (labelValue === '') {
+    if (enabledDlgCount && labelValue === '') {
         alert('통합 실험의 공통 DLG 레이블을 선택하세요.');
         return;
     }
@@ -658,7 +728,7 @@ async function startContinuousLinkedExperiments() {
         cases: [],
     });
     document.getElementById('continuous-linked-status').textContent =
-        '연합학습 24개와 정상 체크포인트 기반 DLG 12개를 준비하고 있습니다...';
+        `연합학습 ${enabledCases.length}개와 DLG ${enabledDlgCount}개를 준비하고 있습니다...`;
     try {
         if (document.getElementById('experiment-type').value !== 'federated') {
             selectExperimentTab('federated');
@@ -672,21 +742,23 @@ async function startContinuousLinkedExperiments() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                cases: readContinuousCases('continuous-linked-experiments'),
-                dlg: {
-                    image: continuousLinkedImagePixels,
-                    label: Number(labelValue),
-                    dlg_iterations: Number(
-                        document.getElementById('continuous-linked-iterations').value,
-                    ),
-                    dlg_client_id: clientValue === '' ? null : Number(clientValue),
-                    noise_small: Number(
-                        document.getElementById('continuous-linked-noise-small').value,
-                    ),
-                    noise_large: Number(
-                        document.getElementById('continuous-linked-noise-large').value,
-                    ),
-                },
+                cases,
+                dlg: enabledDlgCount
+                    ? {
+                          image: continuousLinkedImagePixels,
+                          label: Number(labelValue),
+                          dlg_iterations: Number(
+                              document.getElementById('continuous-linked-iterations').value,
+                          ),
+                          dlg_client_id: clientValue === '' ? null : Number(clientValue),
+                          noise_small: Number(
+                              document.getElementById('continuous-linked-noise-small').value,
+                          ),
+                          noise_large: Number(
+                              document.getElementById('continuous-linked-noise-large').value,
+                          ),
+                      }
+                    : null,
             }),
         });
         const result = await response.json();
@@ -998,7 +1070,7 @@ document
         if (!file) {
             document.getElementById('continuous-linked-image-preview').hidden = true;
             document.getElementById('continuous-linked-image-status').textContent =
-                '업로드 이미지는 RGB 32×32로 변환되어 12개 DLG 실험에서 공통 사용됩니다.';
+                '업로드 이미지는 RGB 32×32로 변환되어 선택한 DLG 실험에서 공통 사용됩니다.';
             updateContinuousDlgStartButton();
             return;
         }
@@ -1041,6 +1113,9 @@ function handleContinuousCaseChange(event) {
     }
     if (event.target.matches('.continuous-defense-enabled')) {
         updateContinuousDefenseVisibility(row);
+    }
+    if (event.target.matches('.continuous-case-enabled')) {
+        updateContinuousDlgVisibility(row);
     }
 }
 

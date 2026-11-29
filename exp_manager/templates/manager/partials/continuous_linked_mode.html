@@ -9,8 +9,8 @@
     <div>
       <h3>통합 실험</h3>
       <p>
-        연합학습 24개 조합을 모두 실행합니다. 각 환경의 정상 시나리오 4개 체크포인트에만 동일한 원본
-        이미지·레이블·복원 초기값으로 DLG 3조건을 적용합니다 (총 36개 실험).
+        연합학습 카드를 선택적으로 실행하고, 활성화한 정상 시나리오의 체크포인트별로 원하는 DLG
+        조건을 선택할 수 있습니다. 전체 선택 시 최대 36개 실험이 실행됩니다.
       </p>
     </div>
   </div>
@@ -115,7 +115,7 @@
   </section>
   <div id="continuous-linked-experiments" class="continuous-case-grid"></div>
   <p id="continuous-linked-fl-status" class="continuous-dlg-help">
-    연속 연합학습 설정 24개가 준비되었습니다. 이 중 정상 시나리오 4개의 모델만 DLG에 사용됩니다.
+    연합학습 카드를 선택해 실행 여부를 지정하세요. 정상 시나리오 카드에서는 연결할 DLG 실험도 선택할 수 있습니다.
   </p>
   <div class="continuous-dlg-input-grid">
     <section class="continuous-dlg-input-card">
@@ -142,7 +142,7 @@
       </label>
       <img id="continuous-linked-image-preview" alt="연결 DLG 원본 이미지 미리보기" hidden />
       <p id="continuous-linked-image-status" class="continuous-dlg-help">
-        업로드 이미지는 RGB 32×32로 변환되어 12개 DLG 실험에서 공통 사용됩니다.
+        업로드 이미지는 RGB 32×32로 변환되어 선택한 DLG 실험에서 공통 사용됩니다.
       </p>
     </section>
   </div>
@@ -173,7 +173,7 @@
         class="start"
         onclick="startContinuousLinkedExperiments()"
       >
-        통합 실험 시작 (36개)
+        선택한 통합 실험 시작
       </button>
       <button
         id="stop-continuous-linked-button"

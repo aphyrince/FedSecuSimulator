@@ -966,6 +966,38 @@ function loadContinuousResultsManifest(manifest, fileName) {
   renderContinuousResults(cases, importedContinuousResults.context);
 }
 
+async function readCifarImage(file) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 32;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) {
+      throw new Error('이미지 변환용 canvas를 사용할 수 없습니다.');
+    }
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, 32, 32);
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(bitmap, 0, 0, 32, 32);
+
+    const rgba = context.getImageData(0, 0, 32, 32).data;
+    const pixels = [[], [], []];
+    for (let index = 0; index < rgba.length; index += 4) {
+      pixels[0].push(rgba[index] / 255);
+      pixels[1].push(rgba[index + 1] / 255);
+      pixels[2].push(rgba[index + 2] / 255);
+    }
+    return {
+      pixels: pixels.flat(),
+      previewUrl: canvas.toDataURL('image/png'),
+    };
+  } finally {
+    bitmap.close();
+  }
+}
+
 document.getElementById('continuous-dlg-checkpoint').addEventListener('change', async (event) => {
   const [file] = event.target.files;
   continuousDlgCheckpointData = '';
@@ -1015,30 +1047,10 @@ document.getElementById('continuous-dlg-original-image').addEventListener(
       return;
     }
     try {
-      const bitmap = await createImageBitmap(file);
-      const canvas = document.createElement('canvas');
-      canvas.width = 32;
-      canvas.height = 32;
-      const context = canvas.getContext('2d', { willReadFrequently: true });
-      if (!context) {
-        throw new Error('이미지 변환용 canvas를 사용할 수 없습니다.');
-      }
-      context.fillStyle = '#ffffff';
-      context.fillRect(0, 0, 32, 32);
-      context.imageSmoothingEnabled = true;
-      context.imageSmoothingQuality = 'high';
-      context.drawImage(bitmap, 0, 0, 32, 32);
-      bitmap.close();
-      const rgba = context.getImageData(0, 0, 32, 32).data;
-      const pixels = [[], [], []];
-      for (let index = 0; index < rgba.length; index += 4) {
-        pixels[0].push(rgba[index] / 255);
-        pixels[1].push(rgba[index + 1] / 255);
-        pixels[2].push(rgba[index + 2] / 255);
-      }
-      continuousDlgImagePixels = pixels.flat();
+      const { pixels, previewUrl } = await readCifarImage(file);
+      continuousDlgImagePixels = pixels;
       const preview = document.getElementById('continuous-dlg-image-preview');
-      preview.src = canvas.toDataURL('image/png');
+      preview.src = previewUrl;
       preview.hidden = false;
       document.getElementById('continuous-dlg-image-status').textContent =
         `${file.name} · RGB 32×32 · 레이블 ${document.getElementById('continuous-dlg-label').value}`;
@@ -1080,30 +1092,10 @@ document.getElementById('continuous-linked-original-image').addEventListener(
       return;
     }
     try {
-      const bitmap = await createImageBitmap(file);
-      const canvas = document.createElement('canvas');
-      canvas.width = 32;
-      canvas.height = 32;
-      const context = canvas.getContext('2d', { willReadFrequently: true });
-      if (!context) {
-        throw new Error('이미지 변환용 canvas를 사용할 수 없습니다.');
-      }
-      context.fillStyle = '#ffffff';
-      context.fillRect(0, 0, 32, 32);
-      context.imageSmoothingEnabled = true;
-      context.imageSmoothingQuality = 'high';
-      context.drawImage(bitmap, 0, 0, 32, 32);
-      bitmap.close();
-      const rgba = context.getImageData(0, 0, 32, 32).data;
-      const pixels = [[], [], []];
-      for (let index = 0; index < rgba.length; index += 4) {
-        pixels[0].push(rgba[index] / 255);
-        pixels[1].push(rgba[index + 1] / 255);
-        pixels[2].push(rgba[index + 2] / 255);
-      }
-      continuousLinkedImagePixels = pixels.flat();
+      const { pixels, previewUrl } = await readCifarImage(file);
+      continuousLinkedImagePixels = pixels;
       const preview = document.getElementById('continuous-linked-image-preview');
-      preview.src = canvas.toDataURL('image/png');
+      preview.src = previewUrl;
       preview.hidden = false;
       document.getElementById('continuous-linked-image-status').textContent =
         `${file.name} · RGB 32×32 · 레이블 ${document.getElementById('continuous-linked-label').value}`;

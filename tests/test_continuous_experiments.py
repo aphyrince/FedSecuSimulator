@@ -418,6 +418,8 @@ def test_manager_page_exposes_continuous_experiment_controls():
     assert 'id="start-continuous-button"' in page
     assert "연합학습 설정을 개별 지정" in page
     assert "continuous-experiments.js" in page
+    assert 'id="round-configs"' not in page
+    assert "round-config.js" not in page
     assert any(
         rule.rule == "/api/experiment/continuous/start"
         for rule in app.url_map.iter_rules()

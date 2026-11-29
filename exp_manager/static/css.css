@@ -432,9 +432,17 @@ input[type='checkbox'] {
 }
 .linked-shared-settings-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
     margin-top: 12px;
+}
+@media (min-width: 768px) {
+    .linked-shared-settings-grid {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 12px;
+    }
 }
 .linked-shared-settings-grid label {
     display: flex;
@@ -464,7 +472,7 @@ input[type='checkbox'] {
     gap: 8px;
 }
 #continuous-linked-experiments .continuous-security-settings {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 }
 #continuous-linked-experiments .continuous-case-settings {

@@ -837,7 +837,7 @@ class ExperimentManager:
     def start_continuous_linked_experiments(
         self, cases: list[dict], payload: dict
     ) -> dict:
-        """Run 24 FL cases, then three DLG noise cases for each normal FL checkpoint."""
+        """Run enabled FL cases, then selected DLG cases for their normal checkpoints."""
         with self.lock:
             if (
                 self.single_round_active
@@ -858,7 +858,6 @@ class ExperimentManager:
             if not server_process or server_process.poll() is not None:
                 raise RuntimeError("중앙 서버가 실행 중이어야 합니다.")
 
-            options = self._validate_linked_dlg_options(payload)
             batch_id = (
                 f"integrated-{datetime.now().strftime('%Y%m%d-%H%M%S')}-"
                 f"{uuid.uuid4().hex[:6]}"
@@ -871,6 +870,46 @@ class ExperimentManager:
                 base_config,
                 integrated_experiment_id=batch_id,
             )
+            dlg_scenario_keys = (
+                "attack",
+                "attack_defense_noise_small",
+                "attack_defense_noise_large",
+            )
+            dlg_scenario_key_set = set(dlg_scenario_keys)
+            for case, config in zip(cases, federated_cases):
+                enabled = case.get("enabled", True)
+                if type(enabled) is not bool:
+                    raise ValueError("통합 실험 활성화 설정은 참/거짓이어야 합니다.")
+                default_dlg_scenarios = (
+                    list(dlg_scenario_keys)
+                    if config["continuous_scenario"]["security_scenario"] == "normal"
+                    else []
+                )
+                dlg_scenarios = case.get("dlg_scenarios", default_dlg_scenarios)
+                if (
+                    not isinstance(dlg_scenarios, list)
+                    or any(
+                        not isinstance(scenario, str)
+                        or scenario not in dlg_scenario_key_set
+                        for scenario in dlg_scenarios
+                    )
+                    or len(set(dlg_scenarios)) != len(dlg_scenarios)
+                ):
+                    raise ValueError("통합 실험의 DLG 선택 설정이 올바르지 않습니다.")
+                if (
+                    config["continuous_scenario"]["security_scenario"] != "normal"
+                    and dlg_scenarios
+                ):
+                    raise ValueError("DLG 실험은 정상 연합학습 실험에서만 선택할 수 있습니다.")
+                config["continuous_enabled"] = enabled
+                config["linked_dlg_scenarios"] = dlg_scenarios if enabled else []
+
+            if not any(config["continuous_enabled"] for config in federated_cases):
+                raise ValueError("통합 실험에서 하나 이상의 연합학습 실험을 활성화하세요.")
+            has_dlg_cases = any(
+                config["linked_dlg_scenarios"] for config in federated_cases
+            )
+            options = self._validate_linked_dlg_options(payload) if has_dlg_cases else None
             normal_cases = [
                 config
                 for config in federated_cases
@@ -881,19 +920,21 @@ class ExperimentManager:
                 self._continuous_case_manifest(index, config, "pending")
                 for index, config in enumerate(federated_cases, start=1)
             ]
+            noise_small = options["noise_small"] if options else None
+            noise_large = options["noise_large"] if options else None
             dlg_scenarios = [
                 ("attack", "공격", False, 0.0),
                 (
                     "attack_defense_noise_small",
                     "공격 + 방어 (노이즈 작음)",
                     True,
-                    options["noise_small"],
+                    noise_small,
                 ),
                 (
                     "attack_defense_noise_large",
                     "공격 + 방어 (노이즈 큼)",
                     True,
-                    options["noise_large"],
+                    noise_large,
                 ),
             ]
             for parent_index, parent in enumerate(normal_cases, start=1):
@@ -920,13 +961,19 @@ class ExperimentManager:
                             "security_scenario": scenario_key,
                             "security_label": scenario_label,
                             "parent_experiment_id": parent["experiment_id"],
+                            "enabled": (
+                                parent["continuous_enabled"]
+                                and scenario_key in parent["linked_dlg_scenarios"]
+                            ),
                             "status": "pending",
                             "result_directory": f"cases/{experiment_id}",
                             "configuration": {
                                 "noise_sigma": sigma,
                                 "dlg_defense_enabled": defense_enabled,
-                                "initialization_seed": options["initialization_seed"],
-                                "original_label": options["label"],
+                                "initialization_seed": (
+                                    options["initialization_seed"] if options else None
+                                ),
+                                "original_label": options["label"] if options else None,
                             },
                         }
                     )
@@ -935,23 +982,24 @@ class ExperimentManager:
             batch_dir.mkdir(parents=True, exist_ok=False)
             (batch_dir / "cases").mkdir()
             dlg_inputs_path = batch_dir / "dlg_inputs.json"
-            dlg_inputs_path.write_text(
-                json.dumps(
-                    {
-                        "image": options["image"],
-                        "label": options["label"],
-                        "dlg_iterations": options["dlg_iterations"],
-                        "noise_small": options["noise_small"],
-                        "noise_large": options["noise_large"],
-                        "dlg_client_id": options["dlg_client_id"],
-                        "initialization_seed": options["initialization_seed"],
-                    },
-                    ensure_ascii=False,
-                    indent=2,
-                    allow_nan=False,
-                ),
-                encoding="utf-8",
-            )
+            if options is not None:
+                dlg_inputs_path.write_text(
+                    json.dumps(
+                        {
+                            "image": options["image"],
+                            "label": options["label"],
+                            "dlg_iterations": options["dlg_iterations"],
+                            "noise_small": options["noise_small"],
+                            "noise_large": options["noise_large"],
+                            "dlg_client_id": options["dlg_client_id"],
+                            "initialization_seed": options["initialization_seed"],
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                        allow_nan=False,
+                    ),
+                    encoding="utf-8",
+                )
             manifest_path = batch_dir / "manifest.json"
             manifest = {
                 "batch_id": batch_id,
@@ -961,11 +1009,15 @@ class ExperimentManager:
                 "current_case": 0,
                 "started_at": datetime.now(timezone.utc).isoformat(),
                 "completed_at": None,
-                "original_label": options["label"],
-                "original_image_sha256": hashlib.sha256(
-                    bytes(round(pixel * 255) for pixel in options["image"])
-                ).hexdigest(),
-                "dlg_inputs_path": str(dlg_inputs_path),
+                "original_label": options["label"] if options else None,
+                "original_image_sha256": (
+                    hashlib.sha256(
+                        bytes(round(pixel * 255) for pixel in options["image"])
+                    ).hexdigest()
+                    if options
+                    else None
+                ),
+                "dlg_inputs_path": str(dlg_inputs_path) if options else None,
                 "cases": manifest_cases,
             }
             self._write_continuous_manifest(manifest_path, manifest)
@@ -991,7 +1043,10 @@ class ExperimentManager:
                     "manifest_path": str(manifest_path),
                     "cases": deepcopy(manifest_cases),
                 },
-                message="연속 연합학습 24개 완료 후 정상 시나리오 체크포인트별 DLG 12개를 실행합니다.",
+                message=(
+                    f"연합학습 {sum(config['continuous_enabled'] for config in federated_cases)}개와 "
+                    f"연결 DLG {sum(len(config['linked_dlg_scenarios']) for config in federated_cases)}개를 실행합니다."
+                ),
             )
             self.worker = threading.Thread(
                 target=self._run_continuous_experiments,
@@ -1241,6 +1296,11 @@ class ExperimentManager:
                 else config["experiment_id"]
             ),
         }
+        if "continuous_enabled" in config:
+            manifest_case["enabled"] = config["continuous_enabled"]
+            manifest_case["dlg_scenarios"] = list(
+                config.get("linked_dlg_scenarios", [])
+            )
         if config["experiment_type"] == "dlg":
             manifest_case["configuration"] = {
                 "dlg_iterations": config["dlg_iterations"],
@@ -1665,6 +1725,20 @@ class ExperimentManager:
             for index, config in enumerate(cases, start=1):
                 if self.stop_event.is_set():
                     break
+                if not config.get("continuous_enabled", True):
+                    skipped_case = manifest["cases"][index - 1]
+                    skipped_case["status"] = "skipped"
+                    skipped_case["message"] = (
+                        "사용자 설정에서 비활성화되어 건너뛰었습니다."
+                    )
+                    manifest["current_case"] = index
+                    with self.lock:
+                        batch = self.state.get("continuous_experiment")
+                        if batch:
+                            batch["current_case"] = index
+                            batch["cases"][index - 1] = deepcopy(skipped_case)
+                    self._write_continuous_manifest(manifest_path, manifest)
+                    continue
                 completed = self._run_continuous_case(
                     config, index, manifest, manifest_path
                 )
@@ -1676,7 +1750,10 @@ class ExperimentManager:
                         config["experiment_id"],
                     )
 
-            if linked_dlg_options and not self.stop_event.is_set():
+            if (
+                manifest.get("experiment_type") == "federated_dlg"
+                and not self.stop_event.is_set()
+            ):
                 normal_cases = [
                     config
                     for config in cases
@@ -1696,6 +1773,25 @@ class ExperimentManager:
                             "선행 연합학습 케이스가 완료되지 않아 DLG를 건너뛰었습니다.",
                         )
                         continue
+                    selected_scenarios = set(
+                        parent.get("linked_dlg_scenarios", [])
+                    )
+                    if not selected_scenarios:
+                        self._skip_linked_dlg_cases(
+                            parent,
+                            manifest,
+                            manifest_path,
+                            "사용자 설정에서 모든 연결 DLG 실험이 비활성화되어 건너뛰었습니다.",
+                        )
+                        continue
+                    if linked_dlg_options is None:
+                        raise RuntimeError("선택된 DLG 실험의 설정을 찾을 수 없습니다.")
+                    self._skip_unselected_linked_dlg_cases(
+                        parent,
+                        selected_scenarios,
+                        manifest,
+                        manifest_path,
+                    )
                     manifest["current_case"] = len(cases) + (
                         parent_index - 1
                     ) * 3 + 1
@@ -1713,6 +1809,7 @@ class ExperimentManager:
                                 case_index, config, "pending"
                             )
                         )
+                        manifest["cases"][case_index - 1]["enabled"] = True
                         manifest["cases"][case_index - 1][
                             "parent_experiment_id"
                         ] = parent["experiment_id"]
@@ -1731,7 +1828,10 @@ class ExperimentManager:
             stopped = self.stop_event.is_set()
             failed = any(case["status"] == "failed" for case in manifest["cases"]) or (
                 not stopped
-                and any(case["status"] != "completed" for case in manifest["cases"])
+                and any(
+                    case["status"] in {"pending", "running"}
+                    for case in manifest["cases"]
+                )
             )
             failed_count = sum(case["status"] == "failed" for case in manifest["cases"])
             skipped_count = sum(case["status"] == "skipped" for case in manifest["cases"])
@@ -1803,6 +1903,27 @@ class ExperimentManager:
                 continue
             case["status"] = "skipped"
             case["message"] = reason
+            with self.lock:
+                batch = self.state.get("continuous_experiment")
+                if batch and case["case_index"] <= len(batch["cases"]):
+                    batch["cases"][case["case_index"] - 1] = deepcopy(case)
+        self._write_continuous_manifest(manifest_path, manifest)
+
+    def _skip_unselected_linked_dlg_cases(
+        self,
+        parent: dict,
+        selected_scenarios: set[str],
+        manifest: dict,
+        manifest_path: Path,
+    ) -> None:
+        for case in manifest["cases"]:
+            if (
+                case.get("parent_experiment_id") != parent["experiment_id"]
+                or case.get("security_scenario") in selected_scenarios
+            ):
+                continue
+            case["status"] = "skipped"
+            case["message"] = "사용자 설정에서 비활성화되어 건너뛰었습니다."
             with self.lock:
                 batch = self.state.get("continuous_experiment")
                 if batch and case["case_index"] <= len(batch["cases"]):
@@ -1957,6 +2078,8 @@ class ExperimentManager:
         for offset, (key, label, defense_enabled, sigma) in enumerate(
             scenarios
         ):
+            if key not in parent.get("linked_dlg_scenarios", []):
+                continue
             index = first_case_index + (parent_index - 1) * len(scenarios) + offset
             experiment_id = self._linked_dlg_experiment_id(
                 parent["continuous_batch_id"], parent_index, key

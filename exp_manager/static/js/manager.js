@@ -21,6 +21,16 @@ async function startExperiment() {
     alert('실험을 시작하기 전에 훈련/테스트 데이터 범위 분배를 실행하세요.');
     return;
   }
+  const configResponse = await fetch('/api/experiment/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ round_configs: [] }),
+  });
+  if (!configResponse.ok) {
+    const result = await configResponse.json();
+    alert(result.error || '이전 라운드별 설정을 초기화하지 못했습니다.');
+    return;
+  }
   await control('/api/experiment/start');
 }
 
@@ -100,7 +110,7 @@ async function saveExperimentConfig(
       .filter(Boolean)
       .map(Number)
       .filter((value) => Number.isInteger(value)),
-    round_configs: readRoundConfigs(),
+    round_configs: [],
   };
   Object.assign(config, overrides);
   saveButton.disabled = true;
@@ -147,19 +157,6 @@ function stateText(value) {
   return value ? '<span class="ok">정상</span>' : '<span class="off">종료됨</span>';
 }
 
-const roundConfigsByExperimentType = {
-  federated: [],
-  dlg: [],
-};
-
-function syncFederatedRoundToggle(selector, enabled) {
-  if (document.getElementById('experiment-type').value !== 'federated') {
-    return;
-  }
-  syncRoundToggle(selector, enabled);
-  roundConfigsByExperimentType.federated = readRoundConfigs();
-}
-
 function applyExperimentTemplate(templateName) {
   const templates = {
     baseline: { participation: 1, delayClients: [], distribution: 'iid' },
@@ -172,21 +169,9 @@ function applyExperimentTemplate(templateName) {
     return;
   }
 
-  const savedConfigs = document.querySelector('#round-configs tr')
-    ? readRoundConfigs()
-    : roundConfigsByExperimentType.federated;
   defaultRoundDelayClients = template.delayClients;
-  buildRoundEditor(savedConfigs);
-
   document.getElementById('participation').value = template.participation;
   document.getElementById('distribution').value = template.distribution;
-  document.querySelectorAll('#round-configs tr').forEach((row) => {
-    row.querySelector('.round-participation').value = template.participation;
-    row.querySelectorAll('.round-delay').forEach((checkbox) => {
-      checkbox.checked = template.delayClients.includes(Number(checkbox.value));
-    });
-  });
-  roundConfigsByExperimentType.federated = readRoundConfigs();
 }
 
       let refreshPromise = null;
@@ -359,7 +344,6 @@ function applyExperimentTemplate(templateName) {
           null,
           2,
         );
-        updateRoundExecutionButtons(experiment.round_results || []);
       }
 
       async function refreshDataStatus() {
@@ -573,8 +557,6 @@ function applyExperimentTemplate(templateName) {
         document.getElementById('experiment-id').value = config.experiment_id;
         document.getElementById('rounds').value = config.num_rounds;
         document.getElementById('experiment-type').value = config.experiment_type || 'federated';
-        roundConfigsByExperimentType[document.getElementById('experiment-type').value] =
-          config.round_configs || [];
         document.getElementById('dlg-training-rounds').value = config.dlg_training_rounds ?? 5;
         document.getElementById('use-pretrained-global-model').checked =
           Boolean(config.use_pretrained_global_model);
@@ -591,28 +573,27 @@ function applyExperimentTemplate(templateName) {
             : config.dlg_client_id;
         document.getElementById('participation').value = config.participation_rate;
         document.getElementById('seed').value = config.seed;
-          document.getElementById('local-epochs').value = config.local_epochs;
-          document.getElementById('batch-size').value = config.batch_size;
-          document.getElementById('learning-rate').value = config.learning_rate;
-          document.getElementById('device').value = config.device;
-          document.getElementById('round-timeout').value = config.round_timeout;
-          document.getElementById('max-train-samples').value = config.max_train_samples ?? '';
-          document.getElementById('max-test-samples').value = config.max_test_samples ?? '';
+        document.getElementById('local-epochs').value = config.local_epochs;
+        document.getElementById('batch-size').value = config.batch_size;
+        document.getElementById('learning-rate').value = config.learning_rate;
+        document.getElementById('device').value = config.device;
+        document.getElementById('round-timeout').value = config.round_timeout;
+        document.getElementById('max-train-samples').value = config.max_train_samples ?? '';
+        document.getElementById('max-test-samples').value = config.max_test_samples ?? '';
         document.getElementById('distribution').value = config.data_distribution;
         document.getElementById('dlg-noise').value = config.dlg_noise_sigma ?? 0;
         document.getElementById('dlg-defense-enabled').checked = Boolean(config.dlg_defense_enabled);
         document.getElementById('dlg-noise').disabled = !Boolean(config.dlg_defense_enabled);
-          document.getElementById('defense').value = config.defense === 'none' ? 'norm_clipping' : config.defense;
+        document.getElementById('defense').value =
+          config.defense === 'none' ? 'norm_clipping' : config.defense;
         document.getElementById('defense-enabled').checked = Boolean(config.defense_enabled);
         document.getElementById('attack').checked = config.attack_enabled;
         document.getElementById('attack-scale').value = config.attack_scale ?? -5;
         document.getElementById('malicious').value = config.malicious_clients.join(',');
-        buildRoundEditor(config.round_configs || []);
+        setContinuousSharedSettings(config);
         setLinkedSharedSettings(config);
         resetContinuousCases();
-        if (preserveLinkedCases) {
-          document.getElementById('linked-shared-rounds').dispatchEvent(new Event('change'));
-        } else {
+        if (!preserveLinkedCases) {
           resetContinuousCases('continuous-linked-experiments', 'continuous-linked-fl-status');
         }
         updateConditionalSettings();
@@ -624,9 +605,7 @@ function applyExperimentTemplate(templateName) {
           return;
         }
 
-        roundConfigsByExperimentType[currentType] = readRoundConfigs();
         document.getElementById('experiment-type').value = experimentType;
-        buildRoundEditor(roundConfigsByExperimentType[experimentType] || []);
         updateConditionalSettings();
       }
 
@@ -704,18 +683,12 @@ function applyExperimentTemplate(templateName) {
       loadExperimentConfig();
       document.getElementById('dlg-defense-enabled').addEventListener('change', updateConditionalSettings);
       document.getElementById('use-pretrained-global-model').addEventListener('change', () => {
-        if (document.getElementById('use-pretrained-global-model').checked) {
-          roundConfigsByExperimentType.dlg = readRoundConfigs();
-        }
-        updateConditionalSettings();
-        buildRoundEditor(roundConfigsByExperimentType.dlg);
-      });
-      document.getElementById('attack').addEventListener('change', (event) => {
-        syncFederatedRoundToggle('.round-attack', event.target.checked);
         updateConditionalSettings();
       });
-      document.getElementById('defense-enabled').addEventListener('change', (event) => {
-        syncFederatedRoundToggle('.round-defense-enabled', event.target.checked);
+      document.getElementById('attack').addEventListener('change', () => {
+        updateConditionalSettings();
+      });
+      document.getElementById('defense-enabled').addEventListener('change', () => {
         updateConditionalSettings();
       });
       document.getElementById('pretrained-model-format').addEventListener(
@@ -741,10 +714,6 @@ function applyExperimentTemplate(templateName) {
         updatePretrainedModelInput();
         document.getElementById('pretrained-model-status').textContent =
           `${file.name} 파일을 읽었습니다. 설정 저장을 눌러 모델 체크포인트를 등록하세요.`;
-      });
-      document.getElementById('round-configs').addEventListener('change', (event) => {
-        const row = event.target.closest('tr');
-        if (row) updateRoundVisibility(row);
       });
       refresh();
       refreshDataStatus();

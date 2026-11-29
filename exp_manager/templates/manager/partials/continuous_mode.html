@@ -1,0 +1,130 @@
+        <section
+          id="continuous-mode-panel"
+          class="continuous-panel"
+          role="tabpanel"
+          aria-labelledby="continuous-mode-tab"
+          hidden
+        >
+          <div class="continuous-heading">
+            <div>
+              <h3>내부자 협력공격 연속 실험 설정</h3>
+              <p>
+                공통 학습 설정은 아래에서 입력해 24개 실험에 적용합니다. 라운드 수, 참여율, 지연,
+                데이터 분포와 공격·방어 조건은 각 카드에서 조정합니다. DLG 전용 설정은 적용되지 않습니다.
+              </p>
+            </div>
+            <button
+              id="reset-continuous-button"
+              type="button"
+              class="secondary"
+              onclick="resetContinuousCases()"
+            >
+              기본 24개 조합으로 복원
+            </button>
+          </div>
+          <section class="shared-settings-panel" aria-labelledby="continuous-shared-settings-title">
+            <h4 id="continuous-shared-settings-title">공통 학습·실행 설정</h4>
+            <p>아래 설정은 24개 연속 실험에 공통 적용됩니다.</p>
+            <div class="shared-settings-grid">
+              <label>시드<input id="continuous-shared-seed" type="number" min="0" value="42" /></label>
+              <label
+                >로컬 epoch<input
+                  id="continuous-shared-local-epochs"
+                  type="number"
+                  min="1"
+                  value="2"
+              /></label>
+              <label
+                >배치 크기<input
+                  id="continuous-shared-batch-size"
+                  type="number"
+                  min="1"
+                  value="32"
+              /></label>
+              <label
+                >학습률<input
+                  id="continuous-shared-learning-rate"
+                  type="number"
+                  min="0.000001"
+                  step="any"
+                  value="0.001"
+              /></label>
+              <label
+                >연산 장치
+                <select id="continuous-shared-device">
+                  <option value="cpu" selected>CPU</option>
+                  <option value="cuda">CUDA</option>
+                  <option value="auto">자동</option>
+                </select>
+              </label>
+              <label
+                >라운드 제출 제한 시간(초)<input
+                  id="continuous-shared-round-timeout"
+                  type="number"
+                  min="1"
+                  value="900"
+              /></label>
+              <label
+                >클라이언트별 학습 표본 제한<input
+                  id="continuous-shared-max-train-samples"
+                  type="number"
+                  min="1"
+                  placeholder="비우면 전체"
+              /></label>
+              <label
+                >평가 표본 제한<input
+                  id="continuous-shared-max-test-samples"
+                  type="number"
+                  min="1"
+                  placeholder="비우면 전체"
+              /></label>
+              <label
+                >악성 클라이언트 후보<input
+                  id="continuous-shared-malicious-clients"
+                  value="0,1"
+                  placeholder="쉼표로 구분, 예: 0,1"
+              /></label>
+            </div>
+            <div class="shared-config-actions">
+              <button
+                id="save-continuous-config-button"
+                type="button"
+                class="secondary"
+                onclick="saveContinuousExperimentConfig()"
+              >
+                공통 설정 저장
+              </button>
+              <p
+                id="continuous-config-save-status"
+                class="config-save-status"
+                role="status"
+                aria-live="polite"
+              ></p>
+            </div>
+          </section>
+          <div id="continuous-experiments" class="continuous-case-grid"></div>
+          <div class="continuous-actions">
+            <p id="continuous-experiment-status">연속 실험 24개가 준비되었습니다.</p>
+            <div class="continuous-action-buttons">
+              <button
+                id="start-continuous-button"
+                type="button"
+                class="start"
+                onclick="startContinuousExperiments()"
+              >
+                연속 실험 시작 (24개)
+              </button>
+              <button
+                id="stop-continuous-button"
+                type="button"
+                class="stop"
+                onclick="control('/api/experiment/stop')"
+                disabled
+              >
+                연속 실험 중단
+              </button>
+            </div>
+          </div>
+          <pre id="continuous-experiment-log" class="continuous-log"></pre>
+        </section>
+

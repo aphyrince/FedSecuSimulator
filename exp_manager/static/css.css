@@ -659,6 +659,9 @@ input[type="checkbox"] {
 .linked-case-progress-fill.is-failed {
     background: #dc2626;
 }
+.linked-case-progress-fill.is-skipped {
+    background: #94a3b8;
+}
 .linked-case-progress-track.is-indeterminate .linked-case-progress-fill {
     width: 35%;
     animation: linked-progress-indeterminate 1.4s ease-in-out infinite;
@@ -939,6 +942,7 @@ input[type="checkbox"] {
 .result-status-pill.is-running { background: #fff6df; color: #94620c; }
 .result-status-pill.is-failed,
 .result-status-pill.is-stopped { background: #fff0ef; color: #ad413b; }
+.result-status-pill.is-skipped { background: #f0f2f6; color: #677489; }
 .result-status-pill.is-pending { background: #f0f2f6; color: #677489; }
 .result-accuracy {
     display: grid;

@@ -33,6 +33,7 @@ class ClientState:
         self.extracted_updates: dict[int, dict[str, Any]] = {}
         self.submitted_updates: dict[int, dict[str, Any]] = {}
         self.expired_rounds: set[int] = set()
+        self.failed_training_rounds: dict[int, dict[str, str]] = {}
         self.malicious_peers: dict[int, list[dict[str, Any]]] = {}
         self.attack_scale_by_round: dict[int, float] = {}
         self.received_malicious_updates: dict[int, dict[int, dict[str, Any]]] = {}
@@ -104,6 +105,14 @@ class ClientState:
             self.extracted_updates.clear()
             self.received_malicious_updates.clear()
             self.expired_rounds.clear()
+            self.failed_training_rounds.clear()
+        else:
+            current_round = int(model.get("round", 0))
+            self.failed_training_rounds = {
+                round_id: failure
+                for round_id, failure in self.failed_training_rounds.items()
+                if round_id >= current_round
+            }
         self.global_model = model
         self.global_models.append({key: value for key, value in model.items() if key not in ("weights", "training_config")})
         return self.global_model
@@ -145,7 +154,20 @@ class ClientState:
             self.training_progress["status"] = "submitted"
 
     def fail_training(
-        self, round_id: int, error: str, *, status: str = "failed"
+        self,
+        round_id: int,
+        error: str,
+        *,
+        status: str = "failed",
+        failure_code: str = "client_failure",
     ) -> None:
+        self.failed_training_rounds[round_id] = {
+            "error": error,
+            "failure_code": failure_code,
+        }
         if self.training_progress.get("round") == round_id:
-            self.training_progress.update(status=status, error=error)
+            self.training_progress.update(
+                status=status,
+                error=error,
+                failure_code=failure_code,
+            )

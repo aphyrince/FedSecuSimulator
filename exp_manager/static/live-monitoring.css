@@ -1,0 +1,64 @@
+/* Live client and server monitoring. */
+.live-monitoring {
+display: grid;
+    gap: 0;
+}
+.status-card h2 {
+margin-bottom: 12px;
+    font-size: 19px;
+}
+#server-status {
+margin: 0;
+    color: #475569;
+    font-size: 13px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}
+.live-status {
+margin: 10px 0 0;
+    padding: 10px;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #475569;
+    font:
+        12px/1.6 ui-monospace,
+        Consolas,
+        monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.client-status-table {
+overflow-x: auto;
+}
+.client-status-table table {
+min-width: 980px;
+    table-layout: auto;
+    font-size: 12px;
+}
+.client-status-table th,
+.client-status-table td {
+padding: 8px 4px;
+    overflow-wrap: anywhere;
+}
+.client-status-table th {
+position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #f8fafc;
+}
+.client-status-table th:first-child,
+.client-status-table td:first-child {
+width: 28px;
+}
+.client-status-table th:nth-child(2),
+.client-status-table td:nth-child(2) {
+width: 68px;
+}
+.client-status-table th:nth-child(3),
+.client-status-table td:nth-child(3) {
+width: 55px;
+}
+.client-status-table .ok,
+.client-status-table .off {
+font-size: 11px;
+}

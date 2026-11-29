@@ -410,7 +410,8 @@ def test_manager_page_exposes_continuous_experiment_controls():
         server_port=5000,
         client_base_port=5101,
     )
-    response = app.test_client().get("/")
+    client = app.test_client()
+    response = client.get("/")
     assert response.status_code == 200
     page = response.get_data(as_text=True)
     assert 'id="continuous-mode-panel"' in page
@@ -420,6 +421,14 @@ def test_manager_page_exposes_continuous_experiment_controls():
     assert "continuous-experiments.js" in page
     assert 'id="round-configs"' not in page
     assert "round-config.js" not in page
+    for stylesheet in (
+        "css.css",
+        "manager.css",
+        "continuous-experiments.css",
+        "live-monitoring.css",
+    ):
+        assert f"/static/{stylesheet}" in page
+        assert client.get(f"/static/{stylesheet}").status_code == 200
     assert any(
         rule.rule == "/api/experiment/continuous/start"
         for rule in app.url_map.iter_rules()

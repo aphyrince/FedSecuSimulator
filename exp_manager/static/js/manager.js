@@ -590,11 +590,10 @@ function applyExperimentTemplate(templateName) {
         document.getElementById('attack').checked = config.attack_enabled;
         document.getElementById('attack-scale').value = config.attack_scale ?? -5;
         document.getElementById('malicious').value = config.malicious_clients.join(',');
+        setContinuousSharedSettings(config);
         setLinkedSharedSettings(config);
         resetContinuousCases();
-        if (preserveLinkedCases) {
-          document.getElementById('linked-shared-rounds').dispatchEvent(new Event('change'));
-        } else {
+        if (!preserveLinkedCases) {
           resetContinuousCases('continuous-linked-experiments', 'continuous-linked-fl-status');
         }
         updateConditionalSettings();

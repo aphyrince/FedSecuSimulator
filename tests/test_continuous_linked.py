@@ -393,7 +393,8 @@ def test_linked_api_and_results_summary_expose_a_single_dashboard():
         ):
             assert f'id="linked-shared-{setting_id}"' in page
         assert 'id="linked-shared-participation"' not in page
-        assert "참여율은 라운드별 설정에서 조정" in page
+        assert "참여율은 환경별로 지정되며" in page
+        assert "학습·실행 상세 설정" not in page
 
         manager.state["continuous_experiment"] = None
         batch_dir = Path(temporary) / "integrated-summary"

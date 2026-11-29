@@ -276,14 +276,14 @@ h3 {
     color: #64748b;
     font-size: 13px;
 }
-.linked-config-actions {
+.shared-config-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     margin-top: 12px;
 }
-.linked-config-actions button {
+.shared-config-actions button {
     margin: 0;
 }
 .template-buttons {
@@ -413,38 +413,38 @@ input[type='checkbox'] {
     gap: 10px;
     margin-top: 12px;
 }
-.linked-shared-settings {
+.shared-settings-panel {
     margin-top: 12px;
     padding: 16px;
     border: 1px solid #dce7f7;
     border-radius: 12px;
     background: #f5f8fe;
 }
-.linked-shared-settings h4,
-.linked-shared-settings p {
+.shared-settings-panel h4,
+.shared-settings-panel p {
     margin: 0;
 }
-.linked-shared-settings p {
+.shared-settings-panel p {
     margin-top: 4px;
     color: #64748b;
     font-size: 12px;
     line-height: 1.45;
 }
-.linked-shared-settings-grid {
+.shared-settings-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
     margin-top: 12px;
 }
 @media (min-width: 768px) {
-    .linked-shared-settings-grid {
+    .shared-settings-grid {
         display: grid;
         grid-template-columns: repeat(6, minmax(0, 1fr));
         gap: 12px;
         margin-top: 12px;
     }
 }
-.linked-shared-settings-grid label {
+.shared-settings-grid label {
     display: flex;
     min-width: 0;
     flex-direction: column;
@@ -453,8 +453,8 @@ input[type='checkbox'] {
     font-size: 12px;
     font-weight: 650;
 }
-.linked-shared-settings-grid input,
-.linked-shared-settings-grid select {
+.shared-settings-grid input,
+.shared-settings-grid select {
     width: 100%;
     min-width: 0;
     min-height: 36px;
@@ -475,29 +475,19 @@ input[type='checkbox'] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 }
-#continuous-linked-experiments .continuous-case-settings {
-    padding-top: 0;
-    border-top: 0;
-}
-#continuous-linked-experiments .continuous-case-settings[open] {
-    grid-column: 1 / -1;
-    padding-top: 10px;
-    border-top: 1px solid #edf1f7;
-}
 @media (max-width: 1100px) {
-    .linked-shared-settings-grid {
+    .shared-settings-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
     #continuous-linked-experiments .continuous-case-card {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    #continuous-linked-experiments .continuous-security-settings,
-    #continuous-linked-experiments .continuous-case-settings {
+    #continuous-linked-experiments .continuous-security-settings {
         grid-column: 1 / -1;
     }
 }
 @media (max-width: 820px) {
-    .linked-shared-settings-grid {
+    .shared-settings-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     #continuous-linked-experiments .continuous-case-card {
@@ -511,10 +501,6 @@ input[type='checkbox'] {
     }
     #continuous-linked-experiments .continuous-security-settings {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    #continuous-linked-experiments .continuous-case-settings {
-        padding-top: 12px;
-        border-top: 1px solid #edf1f7;
     }
 }
 .continuous-case-card {
@@ -578,14 +564,12 @@ input[type='checkbox'] {
     font-size: 13px;
     font-weight: 650;
 }
-.continuous-case-fields,
-.continuous-case-settings-grid {
+.continuous-case-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
 }
-.continuous-case-fields label,
-.continuous-case-settings-grid label {
+.continuous-case-fields label {
     display: flex;
     min-width: 0;
     flex-direction: column;
@@ -634,63 +618,11 @@ input[type='checkbox'] {
     font-size: 13px;
     font-weight: 650;
 }
-.continuous-toggle input[type='checkbox'],
-.continuous-custom-rounds-toggle input[type='checkbox'] {
+.continuous-toggle input[type='checkbox'] {
     width: 17px;
     min-width: 17px;
     min-height: 17px;
     margin: 0;
-}
-.continuous-case-settings {
-    padding-top: 12px;
-    border-top: 1px solid #edf1f7;
-}
-.continuous-case-settings summary {
-    color: #3159a8;
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 700;
-    white-space: nowrap;
-}
-.continuous-case-settings[open] summary {
-    margin-bottom: 12px;
-}
-.continuous-custom-rounds-toggle {
-    display: flex;
-    min-height: 32px;
-    align-items: center;
-    gap: 6px;
-    margin: 10px 0 6px;
-    color: #475569;
-    font-size: 12px;
-    font-weight: 650;
-    white-space: nowrap;
-}
-.continuous-round-editor {
-    max-width: 100%;
-    overflow-x: auto;
-    border: 1px solid #edf1f7;
-    border-radius: 9px;
-}
-.continuous-round-editor[hidden] {
-    display: none;
-}
-.continuous-round-editor table {
-    min-width: 620px;
-    font-size: 11px;
-}
-.continuous-round-editor th,
-.continuous-round-editor td {
-    padding: 6px;
-}
-.continuous-round-editor .client-checkboxes {
-    min-width: 155px;
-}
-.continuous-round-editor input:not([type='checkbox']),
-.continuous-round-editor select {
-    min-height: 32px;
-    min-width: 75px;
-    font-size: 12px;
 }
 .continuous-actions {
     margin-top: 16px;
@@ -1285,44 +1217,11 @@ td select {
 td input[type='checkbox'] {
     min-width: 18px;
 }
-.client-checkboxes {
-    display: grid;
-    grid-template-columns: repeat(5, 28px);
-    gap: 6px;
-}
-.client-checkboxes label {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 3px;
-    min-width: 28px;
-    color: #344054;
-    font-size: 12px;
-}
-.client-checkboxes input[type='checkbox'] {
-    width: 16px;
-    min-width: 16px;
-    min-height: 16px;
-    margin: 0;
-}
 td input:disabled,
 td select:disabled {
     cursor: not-allowed;
     opacity: 0.48;
     background: #eef1f5;
-}
-.round-table-wrap tr.non-attack-round td:nth-child(n + 5) {
-    background: #fafbfc;
-}
-.round-execute-button:disabled {
-    cursor: not-allowed;
-    opacity: 0.55;
-    background: #e5e7eb;
-    color: #697386;
-}
-.round-table-wrap {
-    overflow-x: auto;
 }
 pre {
     max-height: 260px;
@@ -1415,8 +1314,7 @@ pre {
     .continuous-action-buttons {
         flex-direction: column;
     }
-    .continuous-case-fields,
-    .continuous-case-settings-grid {
+    .continuous-case-fields {
         grid-template-columns: minmax(0, 1fr);
     }
     .continuous-security-settings {
@@ -1427,7 +1325,7 @@ pre {
     .continuous-dlg-scenarios {
         grid-template-columns: minmax(0, 1fr);
     }
-    .linked-shared-settings-grid {
+    .shared-settings-grid {
         grid-template-columns: minmax(0, 1fr);
     }
     .experiment-tab-panel {

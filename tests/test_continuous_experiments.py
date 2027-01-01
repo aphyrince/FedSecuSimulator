@@ -410,14 +410,26 @@ def test_manager_page_exposes_continuous_experiment_controls():
         server_port=5000,
         client_base_port=5101,
     )
-    response = app.test_client().get("/")
+    client = app.test_client()
+    response = client.get("/")
     assert response.status_code == 200
     page = response.get_data(as_text=True)
     assert 'id="continuous-mode-panel"' in page
     assert 'id="continuous-experiments"' in page
     assert 'id="start-continuous-button"' in page
-    assert "연합학습 설정을 개별 지정" in page
+    assert 'id="continuous-shared-seed"' in page
+    assert 'id="save-continuous-config-button"' in page
+    assert "연합학습 카드를 선택해 실행 여부를 지정" in page
+    assert "학습·실행 상세 설정" not in page
     assert "continuous-experiments.js" in page
+    assert 'id="round-configs"' not in page
+    assert "round-config.js" not in page
+    script = client.get("/static/js/continuous-experiments.js").get_data(as_text=True)
+    assert "continuous-case-enabled" in script
+    assert "continuous-dlg-scenario" in script
+    assert "학습·실행 상세 설정" not in script
+    assert "continuous-round-editor" not in script
+    assert "continuous-round-config-row" not in script
     assert any(
         rule.rule == "/api/experiment/continuous/start"
         for rule in app.url_map.iter_rules()

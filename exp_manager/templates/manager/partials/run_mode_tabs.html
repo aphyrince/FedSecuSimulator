@@ -1,0 +1,50 @@
+<nav class="run-mode-tabs" role="tablist" aria-label="실험 실행 방식">
+  <button
+    id="individual-mode-tab"
+    class="experiment-tab active"
+    type="button"
+    role="tab"
+    aria-selected="true"
+    aria-controls="individual-mode-panel"
+    onclick="selectRunMode('individual')"
+  >
+    <span>개별 실험</span>
+    <small>설정한 실험 하나 실행</small>
+  </button>
+  <button
+    id="continuous-mode-tab"
+    class="experiment-tab"
+    type="button"
+    role="tab"
+    aria-selected="false"
+    aria-controls="continuous-mode-panel"
+    onclick="selectRunMode('continuous')"
+  >
+    <span>연속 실험 · 24개</span>
+    <small>환경 4종 × 보안 시나리오 6종 순차 실행</small>
+  </button>
+  <button
+    id="continuous-dlg-mode-tab"
+    class="experiment-tab"
+    type="button"
+    role="tab"
+    aria-selected="false"
+    aria-controls="continuous-dlg-mode-panel"
+    onclick="selectRunMode('continuous-dlg')"
+  >
+    <span>연속 DLG · 3개</span>
+    <small>공격 · 노이즈 방어 2종</small>
+  </button>
+  <button
+    id="continuous-linked-mode-tab"
+    class="experiment-tab"
+    type="button"
+    role="tab"
+    aria-selected="false"
+    aria-controls="continuous-linked-mode-panel"
+    onclick="selectRunMode('continuous-linked')"
+  >
+    <span>통합 실험</span>
+    <small>연합학습·DLG 실험 선택 실행 · 최대 36개</small>
+  </button>
+</nav>

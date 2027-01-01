@@ -208,6 +208,68 @@ def test_linked_start_creates_24_fl_and_12_normal_checkpoint_dlg_cases():
         assert thread.call_args.kwargs["args"][-1]["dlg_client_id"] == 1
 
 
+def test_linked_start_records_selected_federated_and_dlg_cases(tmp_path):
+    manager = ExperimentManager(LinkedProcessManager(), tmp_path, client_count=10)
+    cases = all_cases()
+    for case in cases:
+        case["enabled"] = True
+        if case["security_scenario"] == "normal":
+            case["dlg_scenarios"] = []
+    baseline_normal = next(
+        case
+        for case in cases
+        if case["environment_template"] == "baseline"
+        and case["security_scenario"] == "normal"
+    )
+    baseline_normal["enabled"] = False
+    delay_normal = next(
+        case
+        for case in cases
+        if case["environment_template"] == "delay"
+        and case["security_scenario"] == "normal"
+    )
+    delay_normal["dlg_scenarios"] = ["attack_defense_noise_small"]
+
+    with patch("exp_manager.services.experiment_runner.threading.Thread") as thread:
+        status = manager.start_continuous_linked_experiments(cases, linked_payload())
+
+    prepared_cases, manifest, _, _, options = thread.call_args.kwargs["args"]
+    assert status["continuous_experiment"]["total_cases"] == 36
+    assert prepared_cases[0]["continuous_enabled"] is False
+    assert prepared_cases[6]["linked_dlg_scenarios"] == [
+        "attack_defense_noise_small"
+    ]
+    assert options["dlg_client_id"] == 1
+    assert manifest["cases"][0]["enabled"] is False
+
+    dlg_cases = manifest["cases"][24:]
+    baseline_dlg = [
+        case for case in dlg_cases if case["environment_template"] == "baseline"
+    ]
+    delay_dlg = [case for case in dlg_cases if case["environment_template"] == "delay"]
+    assert not any(case["enabled"] for case in baseline_dlg)
+    assert [
+        case["security_scenario"] for case in delay_dlg if case["enabled"]
+    ] == ["attack_defense_noise_small"]
+
+
+def test_linked_start_allows_disabling_all_dlg_cases_without_dlg_input(tmp_path):
+    manager = ExperimentManager(LinkedProcessManager(), tmp_path, client_count=10)
+    cases = all_cases()
+    for case in cases:
+        if case["security_scenario"] == "normal":
+            case["dlg_scenarios"] = []
+
+    with patch("exp_manager.services.experiment_runner.threading.Thread") as thread:
+        status = manager.start_continuous_linked_experiments(cases, {})
+
+    manifest_path = Path(status["continuous_experiment"]["manifest_path"])
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert thread.call_args.kwargs["args"][-1] is None
+    assert manifest["dlg_inputs_path"] is None
+    assert not (manifest_path.parent / "dlg_inputs.json").exists()
+
+
 def test_linked_runner_runs_dlg_triplets_only_for_normal_fl_cases():
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
@@ -285,6 +347,71 @@ def test_linked_runner_runs_dlg_triplets_only_for_normal_fl_cases():
                     for case in trio
                 }
             ) == 1
+
+
+def test_linked_runner_runs_only_enabled_fl_and_selected_dlg_cases(tmp_path):
+    manager = ExperimentManager(LinkedProcessManager(), tmp_path, client_count=10)
+    cases = all_cases()
+    for case in cases:
+            case["enabled"] = True
+            if case["security_scenario"] == "normal":
+                case["dlg_scenarios"] = []
+    cases[0]["enabled"] = False
+    cases[6]["dlg_scenarios"] = ["attack_defense_noise_small"]
+
+    with patch("exp_manager.services.experiment_runner.threading.Thread") as thread:
+            manager.start_continuous_linked_experiments(cases, linked_payload())
+    prepared_cases, manifest, manifest_path, base_config, dlg_options = (
+            thread.call_args.kwargs["args"]
+    )
+    started = []
+
+    def finish_case(config, index, active_manifest, _manifest_path):
+            started.append(config)
+            active_manifest["cases"][index - 1]["status"] = "completed"
+            manager.state["continuous_experiment"]["cases"][index - 1][
+                "status"
+            ] = "completed"
+            manager.state.update(status="completed", message="done")
+            if config["experiment_type"] == "federated":
+                model = create_model(seed=index, config={"channels": [1, 1], "hidden_size": 2})
+                model["experiment_id"] = config["experiment_id"]
+                output = (
+                    tmp_path
+                    / config["integrated_experiment_id"]
+                    / "cases"
+                    / config["experiment_id"]
+                    / "global_model_for_dlg.json"
+                )
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(json.dumps(model))
+            return True
+
+    with patch.object(manager, "_run_continuous_case", side_effect=finish_case):
+            manager._run_continuous_experiments(
+                prepared_cases, manifest, manifest_path, base_config, dlg_options
+            )
+
+    saved = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert len(started) == 24
+    assert sum(case["experiment_type"] == "federated" for case in started) == 23
+    assert [
+            case["continuous_scenario"]["security_scenario"]
+            for case in started
+            if case["experiment_type"] == "dlg"
+    ] == ["attack_defense_noise_small"]
+    assert saved["cases"][0]["status"] == "skipped"
+    assert saved["cases"][0]["enabled"] is False
+    assert sum(case["status"] == "completed" for case in saved["cases"]) == 24
+    assert sum(case["status"] == "skipped" for case in saved["cases"]) == 12
+    selected_dlg = next(
+        case
+        for case in saved["cases"][24:]
+        if case["security_scenario"] == "attack_defense_noise_small"
+        and case["environment_template"] == "delay"
+    )
+    assert selected_dlg["enabled"] is True
+    assert saved["status"] == manager.state["continuous_experiment"]["status"] == "completed"
 
 
 def test_linked_runner_continues_after_failure_and_skips_only_dependent_dlg(tmp_path):
@@ -393,7 +520,8 @@ def test_linked_api_and_results_summary_expose_a_single_dashboard():
         ):
             assert f'id="linked-shared-{setting_id}"' in page
         assert 'id="linked-shared-participation"' not in page
-        assert "참여율은 라운드별 설정에서 조정" in page
+        assert "참여율은 환경별로 지정되며" in page
+        assert "학습·실행 상세 설정" not in page
 
         manager.state["continuous_experiment"] = None
         batch_dir = Path(temporary) / "integrated-summary"

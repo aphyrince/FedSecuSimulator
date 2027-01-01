@@ -83,7 +83,7 @@ def start_continuous_dlg():
 
 @experiment_bp.post("/api/experiment/continuous/linked/start")
 def start_continuous_linked():
-    """Run all federated cases and the three DLG noise cases per checkpoint."""
+    """Run enabled federated cases and selected DLG cases for normal checkpoints."""
     try:
         payload = request.get_json(silent=True) or {}
         if not isinstance(payload, dict):
